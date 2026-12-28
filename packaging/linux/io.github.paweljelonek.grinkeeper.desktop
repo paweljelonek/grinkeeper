@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Grinkeeper
+Comment=Tray app that keeps your computer awake and your status available
+Exec=grinkeeper
+Icon=io.github.paweljelonek.grinkeeper
+Terminal=false
+Categories=Utility;
+Keywords=idle;awake;presence;screensaver;
+StartupWMClass=io.github.paweljelonek.grinkeeper

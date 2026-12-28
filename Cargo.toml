@@ -74,3 +74,42 @@ panic = "warn"
 lto = "thin"
 codegen-units = 1
 strip = true
+
+[package.metadata.deb]
+maintainer = "Paweł Jelonek <paweljelonek@users.noreply.github.com>"
+section = "utils"
+# Loaded at run time, so they are not detected automatically.
+depends = "$auto, libegl1, libgl1, libx11-6, libx11-xcb1, libxcursor1, libxi6, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libwayland-egl1"
+extended-description = """\
+Grinkeeper sits in the system tray and simulates mouse movement, a key press
+or scrolling when the computer has been idle for a chosen time."""
+assets = [
+    ["target/release/grinkeeper", "usr/bin/", "755"],
+    ["packaging/linux/io.github.paweljelonek.grinkeeper.desktop", "usr/share/applications/", "644"],
+    ["assets/icon.svg", "usr/share/icons/hicolor/scalable/apps/io.github.paweljelonek.grinkeeper.svg", "644"],
+    ["assets/icon-256.png", "usr/share/icons/hicolor/256x256/apps/io.github.paweljelonek.grinkeeper.png", "644"],
+]
+
+[package.metadata.generate-rpm]
+version = "0.1.0~preview"
+assets = [
+    { source = "target/release/grinkeeper", dest = "/usr/bin/grinkeeper", mode = "755" },
+    { source = "packaging/linux/io.github.paweljelonek.grinkeeper.desktop", dest = "/usr/share/applications/io.github.paweljelonek.grinkeeper.desktop", mode = "644" },
+    { source = "assets/icon.svg", dest = "/usr/share/icons/hicolor/scalable/apps/io.github.paweljelonek.grinkeeper.svg", mode = "644" },
+    { source = "assets/icon-256.png", dest = "/usr/share/icons/hicolor/256x256/apps/io.github.paweljelonek.grinkeeper.png", mode = "644" },
+    { source = "LICENSE", dest = "/usr/share/licenses/grinkeeper/LICENSE", mode = "644" },
+]
+
+# Loaded at run time, so they are not detected automatically. Sonames work on
+# Fedora and openSUSE alike.
+[package.metadata.generate-rpm.requires]
+"libEGL.so.1()(64bit)" = "*"
+"libGL.so.1()(64bit)" = "*"
+"libX11.so.6()(64bit)" = "*"
+"libX11-xcb.so.1()(64bit)" = "*"
+"libXcursor.so.1()(64bit)" = "*"
+"libXi.so.6()(64bit)" = "*"
+"libxkbcommon.so.0()(64bit)" = "*"
+"libxkbcommon-x11.so.0()(64bit)" = "*"
+"libwayland-client.so.0()(64bit)" = "*"
+"libwayland-egl.so.1()(64bit)" = "*"

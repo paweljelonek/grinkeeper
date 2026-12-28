@@ -27,6 +27,13 @@ pub struct SystemHost {
 
 /// Loads the settings and starts the app.
 pub fn start(paths: &Paths, events: EventSender) -> io::Result<App<SystemHost>> {
+    // Without this, macOS shows notifications as coming from Finder. It fails
+    // when the program does not run from its app bundle.
+    #[cfg(target_os = "macos")]
+    if let Err(error) = notify_rust::set_application(crate::APP_ID) {
+        eprintln!("notifications will not show the app name: {error}");
+    }
+
     let settings = Settings::load(&paths.config);
     let backend_paths = paths.clone();
     let engine_events = Arc::clone(&events);

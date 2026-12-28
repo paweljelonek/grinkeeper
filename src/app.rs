@@ -129,8 +129,9 @@ impl<H: Host> App<H> {
             }
             Event::TrayFound => self.has_tray = true,
             Event::Engine(EngineEvent::Status(status)) => {
+                // Temporary problems, such as a locked screen, only change the icon.
                 if let Some(problem) = &status.problem
-                    && status.problem != self.status.problem
+                    && !status.running
                 {
                     self.host.notify(problem);
                 }
@@ -360,9 +361,10 @@ mod tests {
     }
 
     #[test]
-    fn a_problem_is_announced_once_and_shown() {
+    fn a_problem_is_shown_and_announced_when_it_pauses_the_app() {
         let mut app = app();
         assert!(app.handle(status(true, Some("no access"))));
+        assert!(app.host.notifications.is_empty());
         assert!(app.handle(status(false, Some("no access"))));
         assert_eq!(app.host.notifications, ["no access"]);
         assert!(!app.tray_state().is_active());
