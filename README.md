@@ -46,11 +46,12 @@ from that list and add it again.
 
 | System | Status |
 |---|---|
+| Windows 11 arm64, Windows Server 2025 x86_64 | Input tested in CI |
+| macOS 15 | Input tested in CI |
 | Linux X11 | Input tested in CI |
 | Linux Wayland: Sway | Input tested in CI |
 | Linux Wayland: Hyprland and other wlroots style desktops | Should work |
 | Linux Wayland: GNOME, KDE Plasma | Should work, asks for permission once |
-| Windows, macOS | See the release notes |
 
 GNOME needs the
 [AppIndicator extension](https://extensions.gnome.org/extension/615/appindicator-support/)
