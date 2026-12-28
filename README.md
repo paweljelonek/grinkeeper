@@ -47,7 +47,7 @@ from that list and add it again.
 | System | Status |
 |---|---|
 | Windows 11 arm64, Windows Server 2025 x86_64 | Input tested in CI |
-| macOS 15 | Input tested in CI |
+| macOS 15 x86_64, macOS 26 arm64 | Input tested in CI |
 | Linux X11 | Input tested in CI |
 | Linux Wayland: Sway | Input tested in CI |
 | Linux Wayland: Hyprland and other wlroots style desktops | Should work |
