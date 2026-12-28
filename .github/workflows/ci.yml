@@ -9,9 +9,11 @@ on:
 permissions:
   contents: read
 
+# A new push replaces the running checks of the previous one. When called by
+# the release workflow, github.workflow is "Release" and nothing is cancelled.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.workflow }}-${{ github.workflow == 'CI' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.workflow == 'CI' }}
 
 env:
   CARGO_TERM_COLOR: always
