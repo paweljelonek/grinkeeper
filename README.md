@@ -70,6 +70,5 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it works.
 
 ## License
 
-[MIT](LICENSE). Rust successor of
-[keep-presence-gui](https://github.com/paweljelonek/keep-presence-gui), based on
-the idea of [keep-presence](https://github.com/carrot69/keep-presence) (CC0-1.0).
+[MIT](LICENSE). Inspired by
+[keep-presence-gui](https://github.com/paweljelonek/keep-presence-gui).

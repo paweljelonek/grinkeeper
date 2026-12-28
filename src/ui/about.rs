@@ -38,17 +38,11 @@ impl eframe::App for AboutWindow {
                     ui.label("Website");
                     ui.hyperlink(crate::REPOSITORY);
                     ui.end_row();
-                    ui.label("Based on");
-                    ui.vertical(|ui| {
-                        ui.hyperlink_to(
-                            "paweljelonek/keep-presence-gui (MIT)",
-                            "https://github.com/paweljelonek/keep-presence-gui",
-                        );
-                        ui.hyperlink_to(
-                            "carrot69/keep-presence (CC0-1.0)",
-                            "https://github.com/carrot69/keep-presence",
-                        );
-                    });
+                    ui.label("Inspired by");
+                    ui.hyperlink_to(
+                        "keep-presence-gui",
+                        "https://github.com/paweljelonek/keep-presence-gui",
+                    );
                     ui.end_row();
                 });
             ui.add_space(12.0);
