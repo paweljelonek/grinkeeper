@@ -87,7 +87,10 @@ fn forward_messages(kind: WindowKind, child: &mut Child, events: &EventSender) {
         match ipc::read(&mut reader) {
             Ok(Some(message)) => events(Event::Window(kind, message)),
             Ok(None) => return,
-            Err(error) => eprintln!("bad message from the {kind} window: {error}"),
+            Err(error) => {
+                eprintln!("bad message from the {kind} window: {error}");
+                return;
+            }
         }
     }
 }
