@@ -25,7 +25,9 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p dist
 
 cargo build --release --locked
-cargo deb --no-build --output "dist/$name.deb"
+# A tilde sorts a preview before the final version.
+cargo deb --no-build --deb-version "$(echo "$version" | sed 's/-/~/')-1" \
+    --output "dist/$name.deb"
 cargo generate-rpm --output "dist/$name.rpm"
 
 root=$work/$name

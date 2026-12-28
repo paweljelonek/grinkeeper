@@ -71,6 +71,8 @@ jobs:
           sudo apt-get install -y ./dist/*.deb
           grinkeeper --version
           dpkg-deb --info dist/*.deb
+          final=$(sed -n 's/^version = "\([0-9.]*\).*"/\1/p' Cargo.toml | head -1)
+          dpkg --compare-versions "$(dpkg-deb -f dist/*.deb Version)" le "$final-1"
           APPIMAGE_EXTRACT_AND_RUN=1 dist/*.AppImage --version
           tar -tzf dist/*.tar.gz
           docker run --rm -v "$PWD/dist:/dist:ro" fedora:latest \
