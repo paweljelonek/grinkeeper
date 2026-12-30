@@ -116,9 +116,12 @@ impl<H: Host> App<H> {
                 }
             }
             Event::About => {
-                if !self.host.open_window(WindowKind::About) {
-                    self.host.send(WindowKind::About, ToWindow::Focus);
-                }
+                let message = if self.host.open_window(WindowKind::About) {
+                    ToWindow::Theme(self.settings.theme)
+                } else {
+                    ToWindow::Focus
+                };
+                self.host.send(WindowKind::About, message);
             }
             Event::Quit => return false,
             Event::TrayMissing => {
@@ -145,8 +148,13 @@ impl<H: Host> App<H> {
                 }
             }
             Event::Window(_, FromWindow::Save(form)) => {
+                let old_theme = self.settings.theme;
                 let error = self.save(form).err();
                 self.host.send(WindowKind::Settings, ToWindow::Saved(error));
+                if self.settings.theme != old_theme {
+                    let message = ToWindow::Theme(self.settings.theme);
+                    self.host.send(WindowKind::About, message);
+                }
             }
             Event::WindowClosed(kind) => {
                 self.host.window_closed(kind);
@@ -196,6 +204,7 @@ fn action_text(mode: Mode) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::Theme;
 
     #[derive(Default)]
     struct FakeHost {
@@ -308,6 +317,53 @@ mod tests {
         assert!(app.handle(Event::WindowClosed(WindowKind::Settings)));
         assert!(app.handle(Event::Configure));
         assert!(matches!(app.host.sent[2].1, ToWindow::Init { .. }));
+    }
+
+    #[test]
+    fn about_window_gets_the_theme_first_and_opens_once() {
+        let mut app = app();
+        app.settings.theme = Theme::Light;
+        assert!(app.handle(Event::About));
+        assert!(app.handle(Event::About));
+        assert_eq!(app.host.open, [WindowKind::About]);
+        assert_eq!(
+            app.host.sent,
+            [
+                (WindowKind::About, ToWindow::Theme(Theme::Light)),
+                (WindowKind::About, ToWindow::Focus),
+            ]
+        );
+    }
+
+    fn save_theme(app: &mut App<FakeHost>, theme: Theme) {
+        let form = Form {
+            settings: Settings {
+                theme,
+                ..Settings::default()
+            },
+            launch_at_login: false,
+        };
+        assert!(app.handle(Event::Window(WindowKind::Settings, FromWindow::Save(form))));
+    }
+
+    #[test]
+    fn saved_theme_reaches_the_about_window_only_when_changed() {
+        let changed = (WindowKind::About, ToWindow::Theme(Theme::Light));
+        let mut app = app();
+        save_theme(&mut app, Theme::System);
+        assert_eq!(app.host.sent.len(), 1);
+        save_theme(&mut app, Theme::Light);
+        assert_eq!(app.host.saved.as_ref().unwrap().theme, Theme::Light);
+        assert_eq!(app.host.sent.last(), Some(&changed));
+    }
+
+    #[test]
+    fn theme_that_was_not_saved_is_not_applied() {
+        let mut app = app();
+        app.host.save_error = Some("disk full".into());
+        save_theme(&mut app, Theme::Dark);
+        assert_eq!(app.settings.theme, Theme::System);
+        assert_eq!(app.host.sent.len(), 1);
     }
 
     #[test]

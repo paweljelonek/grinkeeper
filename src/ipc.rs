@@ -7,7 +7,7 @@ use std::str::FromStr;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use crate::config::Settings;
+use crate::config::{Settings, Theme};
 use crate::engine::Status;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,6 +53,8 @@ pub enum ToWindow {
         status: Status,
     },
     Status(Status),
+    /// Always the first message to the about window, sent again on a change.
+    Theme(Theme),
     /// Come to the front.
     Focus,
     /// Result of [`FromWindow::Save`]: an error text, or `None` on success.
@@ -101,6 +103,7 @@ mod tests {
                 status: status.clone(),
             },
             ToWindow::Status(status),
+            ToWindow::Theme(Theme::Light),
             ToWindow::Focus,
             ToWindow::Saved(None),
         ];

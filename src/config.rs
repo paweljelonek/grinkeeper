@@ -40,6 +40,31 @@ impl fmt::Display for Mode {
     }
 }
 
+/// Colors of the windows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    /// Same as the desktop.
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl Theme {
+    pub const ALL: [Self; 3] = [Self::System, Self::Light, Self::Dark];
+}
+
+impl fmt::Display for Theme {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::System => "System",
+            Self::Light => "Light",
+            Self::Dark => "Dark",
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
     pub mode: Mode,
@@ -48,6 +73,7 @@ pub struct Settings {
     pub circular: bool,
     pub start_on_launch: bool,
     pub notify: bool,
+    pub theme: Theme,
 }
 
 impl Default for Settings {
@@ -59,6 +85,7 @@ impl Default for Settings {
             circular: false,
             start_on_launch: true,
             notify: false,
+            theme: Theme::System,
         }
     }
 }
@@ -98,6 +125,7 @@ impl Settings {
             circular: field(&root, "circular", default.circular),
             start_on_launch: field(&root, "start_on_launch", default.start_on_launch),
             notify: field(&root, "notify", default.notify),
+            theme: field(&root, "theme", default.theme),
         }
         .validated()
     }
@@ -128,6 +156,7 @@ mod tests {
             circular: true,
             start_on_launch: false,
             notify: true,
+            theme: Theme::Light,
         }
     }
 
@@ -170,6 +199,37 @@ mod tests {
             ..Settings::default()
         };
         assert_eq!(parsed, expected);
+    }
+
+    #[test]
+    fn every_theme_is_saved_and_loaded() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        for theme in Theme::ALL {
+            let settings = Settings { theme, ..custom() };
+            settings.save(&path).unwrap();
+            assert_eq!(Settings::load(&path), settings);
+        }
+    }
+
+    #[test]
+    fn config_without_a_theme_keeps_the_other_values() {
+        let parsed = Settings::parse(
+            br#"{"mode":"scroll","idle_seconds":60,"pixels":7,"circular":true,"start_on_launch":false,"notify":true}"#,
+        );
+        let expected = Settings {
+            theme: Theme::System,
+            ..custom()
+        };
+        assert_eq!(parsed, expected);
+    }
+
+    #[test]
+    fn unknown_theme_falls_back_to_system() {
+        for theme in [r#""blue""#, "1", "null"] {
+            let parsed = Settings::parse(format!(r#"{{"pixels":9,"theme":{theme}}}"#).as_bytes());
+            assert_eq!((parsed.theme, parsed.pixels), (Theme::System, 9));
+        }
     }
 
     #[test]

@@ -4,6 +4,9 @@ use std::process::{Child, Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+use grinkeeper::config::Theme;
+use grinkeeper::ipc::{self, ToWindow};
+
 const PROGRAM: &str = env!("CARGO_BIN_EXE_grinkeeper");
 
 struct Running(Child);
@@ -36,6 +39,8 @@ fn window_opens_and_closes_with_its_pipe() {
         .spawn()
         .unwrap();
     let mut window = Running(child);
+    let stdin = window.0.stdin.as_mut().unwrap();
+    ipc::write(stdin, &ToWindow::Theme(Theme::Light)).unwrap();
     sleep(Duration::from_secs(5));
     assert_eq!(
         window.0.try_wait().unwrap(),

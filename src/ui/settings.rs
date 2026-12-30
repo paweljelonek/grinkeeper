@@ -5,7 +5,8 @@ use eframe::egui::{
     self, Align, CentralPanel, ComboBox, DragValue, Layout, Panel, Ui, ViewportCommand,
 };
 
-use crate::config::{IDLE_SECONDS, Mode, PIXELS};
+use super::theme;
+use crate::config::{IDLE_SECONDS, Mode, PIXELS, Theme};
 use crate::engine::Status;
 use crate::ipc::{self, Form, FromWindow, ToWindow};
 
@@ -75,6 +76,22 @@ impl SettingsWindow {
                 )
                 .labelled_by(label.id);
                 ui.end_row();
+
+                let label = ui.label("Theme");
+                let old_theme = settings.theme;
+                ComboBox::from_id_salt("theme")
+                    .selected_text(settings.theme.to_string())
+                    .show_ui(ui, |ui| {
+                        for theme in Theme::ALL {
+                            ui.selectable_value(&mut settings.theme, theme, theme.to_string());
+                        }
+                    })
+                    .response
+                    .labelled_by(label.id);
+                if settings.theme != old_theme {
+                    theme::apply(ui.ctx(), settings.theme);
+                }
+                ui.end_row();
             });
         ui.add_space(8.0);
         ui.checkbox(&mut settings.circular, "Circular mouse movement");
@@ -139,7 +156,7 @@ impl eframe::App for SettingsWindow {
                 ToWindow::Status(status) => self.status = status,
                 ToWindow::Saved(None) => ui.ctx().send_viewport_cmd(ViewportCommand::Close),
                 ToWindow::Saved(error) => self.error = error,
-                ToWindow::Init { .. } | ToWindow::Focus => {}
+                ToWindow::Init { .. } | ToWindow::Theme(_) | ToWindow::Focus => {}
             }
         }
         Panel::bottom("buttons").show(ui, |ui| {
@@ -162,6 +179,7 @@ mod tests {
     use std::sync::mpsc::{self, Sender};
     use std::sync::{Arc, Mutex};
 
+    use eframe::egui::accesskit::Role;
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable;
 
@@ -217,6 +235,43 @@ mod tests {
             launch_at_login: true,
         };
         assert_eq!(pipe.next(), Some(FromWindow::Save(expected)));
+    }
+
+    fn choose_theme(window: &mut Harness<'static, SettingsWindow>, theme: Theme) {
+        window
+            .get_by_role_and_label(Role::ComboBox, "Theme")
+            .click();
+        window.run();
+        window
+            .get_by_role_and_label(Role::Button, &theme.to_string())
+            .click();
+        window.run();
+    }
+
+    #[test]
+    fn chosen_theme_is_previewed_and_saved() {
+        let (mut window, _sender, pipe) = window(Status::default());
+        choose_theme(&mut window, Theme::Light);
+        assert_eq!(window.ctx.theme(), egui::Theme::Light);
+        choose_theme(&mut window, Theme::Dark);
+        assert_eq!(window.ctx.theme(), egui::Theme::Dark);
+        assert_eq!(pipe.next(), None, "a preview must not save anything");
+
+        window.get_by_label("Save").click();
+        window.run();
+        let Some(FromWindow::Save(form)) = pipe.next() else {
+            panic!("the form was not sent");
+        };
+        assert_eq!(form.settings.theme, Theme::Dark);
+    }
+
+    #[test]
+    fn cancel_does_not_save_the_theme() {
+        let (mut window, _sender, pipe) = window(Status::default());
+        choose_theme(&mut window, Theme::Light);
+        window.get_by_label("Cancel").click();
+        window.run();
+        assert_eq!(pipe.next(), None);
     }
 
     #[test]

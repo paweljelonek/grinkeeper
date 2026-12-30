@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The About window shows the app icon and no longer has a Close button.
+- Light, dark or system theme for the windows.
 
 ## 0.1.0-preview
 

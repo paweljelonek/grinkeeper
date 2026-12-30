@@ -36,6 +36,12 @@ free all GUI memory when no window is open.
 `/dev/uinput` is not used on purpose: the udev rule it needs would let every
 program of the user inject input.
 
+## Theme
+
+`ui::theme` applies the chosen theme to a window. For the system theme, egui asks
+Windows and macOS itself. On Linux, X11 and Wayland alike, the color scheme comes
+from the Settings portal when a window opens. Without an answer the theme is dark.
+
 ## Tests
 
 - The engine runs against a fake clock and a fake backend, so tests never wait.

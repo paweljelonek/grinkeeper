@@ -5,6 +5,7 @@ use eframe::egui::{
     Ui,
 };
 
+use super::theme;
 use crate::icon;
 use crate::ipc::ToWindow;
 
@@ -13,8 +14,7 @@ const ICON_LABEL: &str = "Grinkeeper icon";
 
 pub struct AboutWindow {
     icon: TextureHandle,
-    /// Kept open so that the reader thread can go on.
-    _messages: Receiver<ToWindow>,
+    messages: Receiver<ToWindow>,
 }
 
 impl AboutWindow {
@@ -24,7 +24,7 @@ impl AboutWindow {
     ) -> Result<Self, png::DecodingError> {
         Ok(Self {
             icon: load_icon(context)?,
-            _messages: messages,
+            messages,
         })
     }
 }
@@ -43,6 +43,11 @@ fn load_icon(context: &Context) -> Result<TextureHandle, png::DecodingError> {
 
 impl eframe::App for AboutWindow {
     fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
+        while let Ok(message) = self.messages.try_recv() {
+            if let ToWindow::Theme(theme) = message {
+                theme::apply(ui.ctx(), theme);
+            }
+        }
         CentralPanel::default().show(ui, |ui| {
             ui.vertical_centered(|ui| {
                 ui.add_space(8.0);
@@ -90,6 +95,7 @@ mod tests {
     use egui_kittest::kittest::Queryable;
 
     use super::*;
+    use crate::config::Theme;
 
     fn window() -> Harness<'static, AboutWindow> {
         let (_, receiver) = mpsc::channel();
@@ -98,6 +104,21 @@ mod tests {
             .build_eframe(|context| AboutWindow::new(&context.egui_ctx, receiver).unwrap());
         window.run();
         window
+    }
+
+    #[test]
+    fn theme_changes_while_the_window_is_open() {
+        let (sender, receiver) = mpsc::channel();
+        let mut window = Harness::builder()
+            .build_eframe(|context| AboutWindow::new(&context.egui_ctx, receiver).unwrap());
+        for (theme, expected) in [
+            (Theme::Light, egui::Theme::Light),
+            (Theme::Dark, egui::Theme::Dark),
+        ] {
+            sender.send(ToWindow::Theme(theme)).unwrap();
+            window.run();
+            assert_eq!(window.ctx.theme(), expected);
+        }
     }
 
     #[test]

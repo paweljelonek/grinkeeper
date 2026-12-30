@@ -2,6 +2,7 @@
 
 mod about;
 mod settings;
+mod theme;
 
 use std::error::Error;
 use std::io::{self, StdinLock};
@@ -10,10 +11,11 @@ use std::thread;
 
 use eframe::egui::{Context, ViewportBuilder, ViewportCommand};
 
+use crate::config::Theme;
 use crate::icon;
 use crate::ipc::{self, ToWindow, WindowKind};
 
-const SETTINGS_SIZE: [f32; 2] = [430.0, 370.0];
+const SETTINGS_SIZE: [f32; 2] = [430.0, 400.0];
 const ABOUT_SIZE: [f32; 2] = [430.0, 280.0];
 
 type WindowError = Box<dyn Error + Send + Sync>;
@@ -24,28 +26,35 @@ pub fn run(kind: WindowKind) -> Result<(), Box<dyn Error>> {
             let Some(ToWindow::Init { form, status }) = ipc::read(&mut io::stdin().lock())? else {
                 return Err("the settings window is opened from the tray menu".into());
             };
+            let theme = form.settings.theme;
+            let title = "Grinkeeper - Configuration";
+            open(title, SETTINGS_SIZE, theme, |_, messages| {
+                Ok(Box::new(settings::SettingsWindow::new(
+                    form,
+                    status,
+                    messages,
+                    Box::new(io::stdout()),
+                )))
+            })
+        }
+        WindowKind::About => {
+            let Some(ToWindow::Theme(theme)) = ipc::read(&mut io::stdin().lock())? else {
+                return Err("the about window is opened from the tray menu".into());
+            };
             open(
-                "Grinkeeper - Configuration",
-                SETTINGS_SIZE,
-                |_, messages| {
-                    Ok(Box::new(settings::SettingsWindow::new(
-                        form,
-                        status,
-                        messages,
-                        Box::new(io::stdout()),
-                    )))
-                },
+                "About Grinkeeper",
+                ABOUT_SIZE,
+                theme,
+                |context, messages| Ok(Box::new(about::AboutWindow::new(context, messages)?)),
             )
         }
-        WindowKind::About => open("About Grinkeeper", ABOUT_SIZE, |context, messages| {
-            Ok(Box::new(about::AboutWindow::new(context, messages)?))
-        }),
     }
 }
 
 fn open(
     title: &str,
     size: [f32; 2],
+    theme: Theme,
     make: impl FnOnce(&Context, Receiver<ToWindow>) -> Result<Box<dyn eframe::App>, WindowError>,
 ) -> Result<(), Box<dyn Error>> {
     let options = eframe::NativeOptions {
@@ -67,6 +76,8 @@ fn open(
         title,
         options,
         Box::new(|context| {
+            theme::apply(&context.egui_ctx, theme);
+            theme::detect(&context.egui_ctx);
             let messages = receive(context.egui_ctx.clone())?;
             make(&context.egui_ctx, messages)
         }),
