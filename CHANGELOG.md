@@ -4,6 +4,7 @@
 
 - The About window shows the app icon and no longer has a Close button.
 - Light, dark or system theme for the windows.
+- New icon: a grinning cat. Only the grin stays while the app is paused.
 
 ## 0.1.0-preview
 
