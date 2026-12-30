@@ -1,6 +1,6 @@
 [package]
 name = "grinkeeper"
-version = "0.1.0-preview"
+version = "0.1.0-preview.2"
 edition = "2024"
 rust-version = "1.95"
 authors = ["Paweł Jelonek"]
@@ -91,7 +91,7 @@ assets = [
 ]
 
 [package.metadata.generate-rpm]
-version = "0.1.0~preview"
+version = "0.1.0~preview.2"
 assets = [
     { source = "target/release/grinkeeper", dest = "/usr/bin/grinkeeper", mode = "755" },
     { source = "packaging/linux/io.github.paweljelonek.grinkeeper.desktop", dest = "/usr/share/applications/io.github.paweljelonek.grinkeeper.desktop", mode = "644" },

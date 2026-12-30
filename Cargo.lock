@@ -1366,7 +1366,7 @@ dependencies = [
 
 [[package]]
 name = "grinkeeper"
-version = "0.1.0-preview"
+version = "0.1.0-preview.2"
 dependencies = [
  "ashpd",
  "eframe",

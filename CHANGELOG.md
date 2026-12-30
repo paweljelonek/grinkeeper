@@ -1,10 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-preview.2
 
-- The About window shows the app icon and no longer has a Close button.
-- Light, dark or system theme for the windows.
+- Choose a light, dark or system theme for the windows.
 - New icon: a grinning cat. Only the grin stays while the app is paused.
+- The About window shows the app icon and no longer has a Close button.
+- Security, Linux: updated D-Bus libraries fix RUSTSEC-2026-0740 and
+  RUSTSEC-2026-0741, which could cut the app off from D-Bus, crash it or use up
+  its memory.
+
+On macOS, remove Grinkeeper from the Accessibility list after the update and add
+it again. The packages are still not signed.
 
 ## 0.1.0-preview
 
