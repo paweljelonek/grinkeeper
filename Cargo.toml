@@ -76,7 +76,7 @@ codegen-units = 1
 strip = true
 
 [package.metadata.deb]
-maintainer = "Paweł Jelonek <paweljelonek@users.noreply.github.com>"
+maintainer = "Paweł Jelonek <dev@jazzcat.pl>"
 section = "utils"
 # Loaded at run time, so they are not detected automatically.
 depends = "$auto, libegl1, libgl1, libx11-6, libx11-xcb1, libxcursor1, libxi6, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libwayland-egl1"
