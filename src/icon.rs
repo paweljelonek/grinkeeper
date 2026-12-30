@@ -10,6 +10,11 @@ pub struct Image {
     pub rgba: Vec<u8>,
 }
 
+/// The large app icon.
+pub fn app() -> Result<Image, png::DecodingError> {
+    decode(APP)
+}
+
 /// The tray icon.
 pub fn tray(active: bool) -> Result<Image, png::DecodingError> {
     decode(if active {
@@ -36,6 +41,13 @@ fn decode(content: &[u8]) -> Result<Image, png::DecodingError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn app_icon_is_a_large_rgba_square() {
+        let image = app().unwrap();
+        assert_eq!((image.width, image.height), (256, 256));
+        assert_eq!(image.rgba.len(), 256 * 256 * 4);
+    }
 
     #[test]
     fn tray_icons_are_rgba_and_differ() {

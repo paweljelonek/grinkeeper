@@ -14,7 +14,9 @@ use crate::icon;
 use crate::ipc::{self, ToWindow, WindowKind};
 
 const SETTINGS_SIZE: [f32; 2] = [430.0, 370.0];
-const ABOUT_SIZE: [f32; 2] = [430.0, 270.0];
+const ABOUT_SIZE: [f32; 2] = [430.0, 280.0];
+
+type WindowError = Box<dyn Error + Send + Sync>;
 
 pub fn run(kind: WindowKind) -> Result<(), Box<dyn Error>> {
     match kind {
@@ -22,17 +24,21 @@ pub fn run(kind: WindowKind) -> Result<(), Box<dyn Error>> {
             let Some(ToWindow::Init { form, status }) = ipc::read(&mut io::stdin().lock())? else {
                 return Err("the settings window is opened from the tray menu".into());
             };
-            open("Grinkeeper - Configuration", SETTINGS_SIZE, |messages| {
-                Box::new(settings::SettingsWindow::new(
-                    form,
-                    status,
-                    messages,
-                    Box::new(io::stdout()),
-                ))
-            })
+            open(
+                "Grinkeeper - Configuration",
+                SETTINGS_SIZE,
+                |_, messages| {
+                    Ok(Box::new(settings::SettingsWindow::new(
+                        form,
+                        status,
+                        messages,
+                        Box::new(io::stdout()),
+                    )))
+                },
+            )
         }
-        WindowKind::About => open("About Grinkeeper", ABOUT_SIZE, |messages| {
-            Box::new(about::AboutWindow::new(messages))
+        WindowKind::About => open("About Grinkeeper", ABOUT_SIZE, |context, messages| {
+            Ok(Box::new(about::AboutWindow::new(context, messages)?))
         }),
     }
 }
@@ -40,7 +46,7 @@ pub fn run(kind: WindowKind) -> Result<(), Box<dyn Error>> {
 fn open(
     title: &str,
     size: [f32; 2],
-    make: impl FnOnce(Receiver<ToWindow>) -> Box<dyn eframe::App>,
+    make: impl FnOnce(&Context, Receiver<ToWindow>) -> Result<Box<dyn eframe::App>, WindowError>,
 ) -> Result<(), Box<dyn Error>> {
     let options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
@@ -62,7 +68,7 @@ fn open(
         options,
         Box::new(|context| {
             let messages = receive(context.egui_ctx.clone())?;
-            Ok(make(messages))
+            make(&context.egui_ctx, messages)
         }),
     )?;
     Ok(())

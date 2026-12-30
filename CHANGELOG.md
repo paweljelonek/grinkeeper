@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The About window shows the app icon and no longer has a Close button.
+
 ## 0.1.0-preview
 
 First public preview.
