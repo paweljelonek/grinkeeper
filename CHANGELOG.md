@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Windows open where they were closed, except on Wayland, which does not allow it.
+- The first window opens in the center of the main monitor, not of another one.
+
 ## 0.1.0-preview.2
 
 - Choose a light, dark or system theme for the windows.

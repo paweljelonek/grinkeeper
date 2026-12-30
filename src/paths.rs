@@ -5,6 +5,8 @@ use std::path::PathBuf;
 
 use etcetera::BaseStrategy;
 
+use crate::ipc::WindowKind;
+
 #[derive(Debug, Clone)]
 pub struct Paths {
     pub config: PathBuf,
@@ -30,6 +32,11 @@ impl Paths {
             config: config.join("config.json"),
         })
     }
+
+    /// Where a window keeps its position.
+    pub fn window(&self, kind: WindowKind) -> PathBuf {
+        self.config.with_file_name(format!("window-{kind}.json"))
+    }
 }
 
 /// Replaces `path` in one step, so readers never see a partial file.
@@ -47,4 +54,21 @@ pub fn write_atomic(path: &std::path::Path, content: &[u8]) -> io::Result<()> {
     file.as_file().sync_all()?;
     file.persist(path).map_err(|error| error.error)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_window_has_its_own_file_next_to_the_config() {
+        let paths = Paths {
+            config: "dir/config.json".into(),
+            lock: "lock".into(),
+            portal_token: "token".into(),
+        };
+        let settings = paths.window(WindowKind::Settings);
+        assert_eq!(settings, PathBuf::from("dir/window-settings.json"));
+        assert_ne!(settings, paths.window(WindowKind::About));
+    }
 }

@@ -42,6 +42,13 @@ program of the user inject input.
 Windows and macOS itself. On Linux, X11 and Wayland alike, the color scheme comes
 from the Settings portal when a window opens. Without an answer the theme is dark.
 
+## Window position
+
+Each window process saves its own position to `window-<name>.json` when it ends,
+so the position is kept even if the tray process quits first. A position outside
+every monitor is replaced by the center of the main one. Wayland does not let
+programs read or set positions, so there the desktop chooses.
+
 ## Tests
 
 - The engine runs against a fake clock and a fake backend, so tests never wait.

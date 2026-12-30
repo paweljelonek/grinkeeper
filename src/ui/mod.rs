@@ -1,6 +1,7 @@
 //! Windows, each running in its own process.
 
 mod about;
+mod position;
 mod settings;
 mod theme;
 
@@ -9,11 +10,13 @@ use std::io::{self, StdinLock};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 
-use eframe::egui::{Context, ViewportBuilder, ViewportCommand};
+use eframe::egui::{Context, Ui, ViewportBuilder, ViewportCommand};
 
 use crate::config::Theme;
 use crate::icon;
 use crate::ipc::{self, ToWindow, WindowKind};
+use crate::paths::Paths;
+use position::{Keeper, Position};
 
 const SETTINGS_SIZE: [f32; 2] = [430.0, 400.0];
 const ABOUT_SIZE: [f32; 2] = [430.0, 280.0];
@@ -28,7 +31,7 @@ pub fn run(kind: WindowKind) -> Result<(), Box<dyn Error>> {
             };
             let theme = form.settings.theme;
             let title = "Grinkeeper - Configuration";
-            open(title, SETTINGS_SIZE, theme, |_, messages| {
+            open(kind, title, SETTINGS_SIZE, theme, |_, messages| {
                 Ok(Box::new(settings::SettingsWindow::new(
                     form,
                     status,
@@ -42,6 +45,7 @@ pub fn run(kind: WindowKind) -> Result<(), Box<dyn Error>> {
                 return Err("the about window is opened from the tray menu".into());
             };
             open(
+                kind,
                 "About Grinkeeper",
                 ABOUT_SIZE,
                 theme,
@@ -52,19 +56,26 @@ pub fn run(kind: WindowKind) -> Result<(), Box<dyn Error>> {
 }
 
 fn open(
+    kind: WindowKind,
     title: &str,
     size: [f32; 2],
     theme: Theme,
     make: impl FnOnce(&Context, Receiver<ToWindow>) -> Result<Box<dyn eframe::App>, WindowError>,
 ) -> Result<(), Box<dyn Error>> {
+    let path = Paths::for_user()?.window(kind);
+    let saved = Position::load(&path);
+    let keeper = Keeper::new(path);
+    let start = saved.unwrap_or(Position { x: 0.0, y: 0.0 });
     let options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
+            // Corrected once the monitors are known. Without any position here,
+            // X11 window managers would choose one.
+            .with_position([start.x as f32, start.y as f32])
             .with_app_id(crate::APP_ID)
             .with_icon(eframe::icon_data::from_png_bytes(icon::APP)?)
             .with_inner_size(size)
             .with_resizable(false)
             .with_maximize_button(false),
-        centered: true,
         #[cfg(target_os = "macos")]
         event_loop_builder: Some(Box::new(|builder| {
             use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
@@ -76,17 +87,40 @@ fn open(
         title,
         options,
         Box::new(|context| {
+            if let Some(window) = context.winit_window() {
+                position::restore(window, saved);
+                keeper.watch(window.clone());
+            }
             theme::apply(&context.egui_ctx, theme);
             theme::detect(&context.egui_ctx);
-            let messages = receive(context.egui_ctx.clone())?;
-            make(&context.egui_ctx, messages)
+            let messages = receive(context.egui_ctx.clone(), keeper.clone())?;
+            let app = make(&context.egui_ctx, messages)?;
+            Ok(Box::new(Window { app, keeper }))
         }),
     )?;
     Ok(())
 }
 
+/// Saves the position of the window when it closes.
+struct Window {
+    app: Box<dyn eframe::App>,
+    keeper: Keeper,
+}
+
+impl eframe::App for Window {
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        self.app.ui(ui, frame);
+    }
+}
+
+impl Drop for Window {
+    fn drop(&mut self) {
+        self.keeper.save();
+    }
+}
+
 /// Reads messages on a thread and wakes the window for each one.
-fn receive(context: Context) -> io::Result<Receiver<ToWindow>> {
+fn receive(context: Context, keeper: Keeper) -> io::Result<Receiver<ToWindow>> {
     let (sender, receiver) = mpsc::channel();
     thread::Builder::new()
         .name("messages".into())
@@ -101,7 +135,8 @@ fn receive(context: Context) -> io::Result<Receiver<ToWindow>> {
                 }
                 context.request_repaint();
             }
-            // The tray process has ended and there is nothing left to save.
+            // The tray process has ended.
+            keeper.save();
             std::process::exit(0);
         })?;
     Ok(receiver)
