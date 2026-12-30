@@ -113,6 +113,11 @@ pub fn restore(window: &Window, saved: Option<Position>) {
 }
 
 /// Saves the position when the window closes.
+///
+/// Holds the only lasting extra reference to the window and gives it up in
+/// [`save`]: the window cannot close while anything refers to it.
+///
+/// [`save`]: Keeper::save
 #[derive(Clone)]
 pub struct Keeper {
     window: Arc<Mutex<Option<Arc<Window>>>>,
@@ -129,6 +134,17 @@ impl Keeper {
 
     pub fn watch(&self, window: Arc<Window>) {
         *self.window.lock().unwrap_or_else(PoisonError::into_inner) = Some(window);
+    }
+
+    pub fn has_focus(&self) -> bool {
+        // Not asked under the lock: on macOS the answer comes from the main
+        // thread, which may be waiting for the lock in `save`.
+        let window = self
+            .window
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        window.is_some_and(|window| window.has_focus())
     }
 
     /// Saves the position once. Later calls do nothing.

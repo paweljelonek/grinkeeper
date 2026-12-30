@@ -55,17 +55,22 @@ pub enum ToWindow {
     Status(Status),
     /// Always the first message to the about window, sent again on a change.
     Theme(Theme),
-    /// Come to the front.
-    Focus,
+    /// The user asked for a window that is already open.
+    Show,
     /// Result of [`FromWindow::Save`]: an error text, or `None` on success.
     Saved(Option<String>),
 }
 
-/// Sent by the settings window.
+/// Sent by a window.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FromWindow {
     Toggle,
     Save(Form),
+    /// The form was edited but not saved yet.
+    Draft(Form),
+    /// Answer to [`ToWindow::Show`]: the window is not in front of the user and
+    /// closes now, to be opened again on the current desktop.
+    Reopen,
 }
 
 pub fn write<T: Serialize>(writer: &mut impl Write, message: &T) -> io::Result<()> {
@@ -104,7 +109,7 @@ mod tests {
             },
             ToWindow::Status(status),
             ToWindow::Theme(Theme::Light),
-            ToWindow::Focus,
+            ToWindow::Show,
             ToWindow::Saved(None),
         ];
         let mut pipe = Vec::new();

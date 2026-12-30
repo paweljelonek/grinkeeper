@@ -10,11 +10,11 @@ use std::io::{self, StdinLock};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 
-use eframe::egui::{Context, Ui, ViewportBuilder, ViewportCommand};
+use eframe::egui::{Context, Ui, ViewportBuilder};
 
 use crate::config::Theme;
 use crate::icon;
-use crate::ipc::{self, ToWindow, WindowKind};
+use crate::ipc::{self, FromWindow, ToWindow, WindowKind};
 use crate::paths::Paths;
 use position::{Keeper, Position};
 
@@ -127,9 +127,18 @@ fn receive(context: Context, keeper: Keeper) -> io::Result<Receiver<ToWindow>> {
         .spawn(move || {
             let mut stdin: StdinLock<'static> = io::stdin().lock();
             while let Ok(Some(message)) = ipc::read(&mut stdin) {
-                if message == ToWindow::Focus {
-                    context.send_viewport_cmd(ViewportCommand::Minimized(false));
-                    context.send_viewport_cmd(ViewportCommand::Focus);
+                if message == ToWindow::Show {
+                    // Asked directly: a hidden window may not get new frames.
+                    if keeper.has_focus() {
+                        continue;
+                    }
+                    // Few systems let a program bring its window to the current
+                    // desktop, but a new window always opens there.
+                    keeper.save();
+                    if let Err(error) = ipc::write(&mut io::stdout(), &FromWindow::Reopen) {
+                        eprintln!("cannot reach the tray process: {error}");
+                    }
+                    std::process::exit(0);
                 } else if sender.send(message).is_err() {
                     return;
                 }

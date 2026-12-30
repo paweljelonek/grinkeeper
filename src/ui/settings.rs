@@ -12,6 +12,8 @@ use crate::ipc::{self, Form, FromWindow, ToWindow};
 
 pub struct SettingsWindow {
     form: Form,
+    /// The form as the tray process knows it.
+    reported: Form,
     status: Status,
     error: Option<String>,
     messages: Receiver<ToWindow>,
@@ -26,6 +28,7 @@ impl SettingsWindow {
         output: Box<dyn Write>,
     ) -> Self {
         Self {
+            reported: form.clone(),
             form,
             status,
             error: None,
@@ -156,7 +159,7 @@ impl eframe::App for SettingsWindow {
                 ToWindow::Status(status) => self.status = status,
                 ToWindow::Saved(None) => ui.ctx().send_viewport_cmd(ViewportCommand::Close),
                 ToWindow::Saved(error) => self.error = error,
-                ToWindow::Init { .. } | ToWindow::Theme(_) | ToWindow::Focus => {}
+                ToWindow::Init { .. } | ToWindow::Theme(_) | ToWindow::Show => {}
             }
         }
         Panel::bottom("buttons").show(ui, |ui| {
@@ -170,6 +173,10 @@ impl eframe::App for SettingsWindow {
             ui.separator();
             self.status(ui);
         });
+        if self.form != self.reported {
+            self.reported = self.form.clone();
+            self.send(&FromWindow::Draft(self.form.clone()));
+        }
     }
 }
 
@@ -199,9 +206,16 @@ mod tests {
     }
 
     impl Pipe {
-        fn next(&self) -> Option<FromWindow> {
+        fn take(&self) -> Vec<FromWindow> {
             let bytes = std::mem::take(&mut *self.0.lock().unwrap());
-            ipc::read(&mut bytes.as_slice()).unwrap()
+            let mut reader = bytes.as_slice();
+            std::iter::from_fn(|| ipc::read(&mut reader).unwrap()).collect()
+        }
+
+        /// The first message that is not a draft.
+        fn next(&self) -> Option<FromWindow> {
+            let is_draft = |message: &FromWindow| matches!(message, FromWindow::Draft(_));
+            self.take().into_iter().find(|message| !is_draft(message))
         }
     }
 
@@ -272,6 +286,22 @@ mod tests {
         window.get_by_label("Cancel").click();
         window.run();
         assert_eq!(pipe.next(), None);
+    }
+
+    #[test]
+    fn each_edit_is_reported_once_as_a_draft() {
+        let (mut window, _sender, pipe) = window(Status::default());
+        window.run();
+        assert_eq!(pipe.take(), []);
+        window.get_by_label("Launch at login").click();
+        window.run();
+        let expected = Form {
+            settings: Settings::default(),
+            launch_at_login: true,
+        };
+        assert_eq!(pipe.take(), [FromWindow::Draft(expected)]);
+        window.run();
+        assert_eq!(pipe.take(), []);
     }
 
     #[test]

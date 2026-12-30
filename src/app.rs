@@ -73,6 +73,10 @@ pub struct App<H> {
     settings: Settings,
     status: Status,
     has_tray: bool,
+    /// Unsaved changes in the open settings window.
+    draft: Option<Form>,
+    /// Windows that are closing only to be opened again.
+    reopening: Vec<WindowKind>,
 }
 
 impl<H: Host> App<H> {
@@ -86,6 +90,8 @@ impl<H: Host> App<H> {
             settings,
             status: Status::default(),
             has_tray: true,
+            draft: None,
+            reopening: Vec::new(),
         }
     }
 
@@ -100,7 +106,7 @@ impl<H: Host> App<H> {
     #[must_use]
     pub fn handle(&mut self, event: Event) -> bool {
         match event {
-            Event::Configure => self.open_settings(),
+            Event::Configure => self.show(WindowKind::Settings),
             Event::Toggle | Event::Window(_, FromWindow::Toggle) => {
                 if self.status.running {
                     self.host.stop_engine();
@@ -115,20 +121,13 @@ impl<H: Host> App<H> {
                     self.host.notify(&format!("Cannot save settings: {error}"));
                 }
             }
-            Event::About => {
-                let message = if self.host.open_window(WindowKind::About) {
-                    ToWindow::Theme(self.settings.theme)
-                } else {
-                    ToWindow::Focus
-                };
-                self.host.send(WindowKind::About, message);
-            }
+            Event::About => self.show(WindowKind::About),
             Event::Quit => return false,
             Event::TrayMissing => {
                 self.has_tray = false;
                 self.host
                     .notify("No system tray found. Closing the settings window will quit the app.");
-                self.open_settings();
+                self.show(WindowKind::Settings);
             }
             Event::TrayFound => self.has_tray = true,
             Event::Engine(EngineEvent::Status(status)) => {
@@ -156,8 +155,18 @@ impl<H: Host> App<H> {
                     self.host.send(WindowKind::About, message);
                 }
             }
+            Event::Window(_, FromWindow::Draft(form)) => self.draft = Some(form),
+            Event::Window(kind, FromWindow::Reopen) => self.reopening.push(kind),
             Event::WindowClosed(kind) => {
                 self.host.window_closed(kind);
+                if self.reopening.contains(&kind) {
+                    self.reopening.retain(|reopening| *reopening != kind);
+                    self.show(kind);
+                    return true;
+                }
+                if kind == WindowKind::Settings {
+                    self.draft = None;
+                }
                 // Without a tray there is no other way to reach the app.
                 return self.has_tray || kind != WindowKind::Settings;
             }
@@ -165,19 +174,23 @@ impl<H: Host> App<H> {
         true
     }
 
-    fn open_settings(&mut self) {
-        let message = if self.host.open_window(WindowKind::Settings) {
-            ToWindow::Init {
-                form: Form {
-                    settings: self.settings.clone(),
-                    launch_at_login: self.host.launch_at_login(),
-                },
-                status: self.status.clone(),
-            }
+    /// Opens a window, or asks the open one to come to the user.
+    fn show(&mut self, kind: WindowKind) {
+        let message = if !self.host.open_window(kind) {
+            ToWindow::Show
         } else {
-            ToWindow::Focus
+            match kind {
+                WindowKind::Settings => ToWindow::Init {
+                    form: self.draft.clone().unwrap_or_else(|| Form {
+                        settings: self.settings.clone(),
+                        launch_at_login: self.host.launch_at_login(),
+                    }),
+                    status: self.status.clone(),
+                },
+                WindowKind::About => ToWindow::Theme(self.settings.theme),
+            }
         };
-        self.host.send(WindowKind::Settings, message);
+        self.host.send(kind, message);
     }
 
     fn save(&mut self, form: Form) -> Result<(), String> {
@@ -313,7 +326,7 @@ mod tests {
         assert!(app.handle(Event::Configure));
         assert_eq!(app.host.open, [WindowKind::Settings]);
         assert!(matches!(app.host.sent[0].1, ToWindow::Init { .. }));
-        assert_eq!(app.host.sent[1].1, ToWindow::Focus);
+        assert_eq!(app.host.sent[1].1, ToWindow::Show);
         assert!(app.handle(Event::WindowClosed(WindowKind::Settings)));
         assert!(app.handle(Event::Configure));
         assert!(matches!(app.host.sent[2].1, ToWindow::Init { .. }));
@@ -330,7 +343,7 @@ mod tests {
             app.host.sent,
             [
                 (WindowKind::About, ToWindow::Theme(Theme::Light)),
-                (WindowKind::About, ToWindow::Focus),
+                (WindowKind::About, ToWindow::Show),
             ]
         );
     }
@@ -364,6 +377,80 @@ mod tests {
         save_theme(&mut app, Theme::Dark);
         assert_eq!(app.settings.theme, Theme::System);
         assert_eq!(app.host.sent.len(), 1);
+    }
+
+    fn draft() -> Form {
+        Form {
+            settings: Settings {
+                pixels: 9,
+                theme: Theme::Light,
+                ..Settings::default()
+            },
+            launch_at_login: true,
+        }
+    }
+
+    fn from_settings(message: FromWindow) -> Event {
+        Event::Window(WindowKind::Settings, message)
+    }
+
+    /// The form that the settings window was last opened with.
+    fn opened_with(app: &App<FakeHost>) -> &Form {
+        match app.host.sent.last() {
+            Some((WindowKind::Settings, ToWindow::Init { form, .. })) => form,
+            other => panic!("not opened: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn reopened_settings_keep_unsaved_changes() {
+        let mut app = app();
+        assert!(app.handle(Event::Configure));
+        assert!(app.handle(from_settings(FromWindow::Draft(draft()))));
+        assert!(app.handle(Event::Configure));
+        assert!(app.handle(from_settings(FromWindow::Reopen)));
+        assert!(app.handle(Event::WindowClosed(WindowKind::Settings)));
+        assert_eq!(app.host.open, [WindowKind::Settings]);
+        assert_eq!(*opened_with(&app), draft());
+        assert_eq!(app.host.saved, None);
+        assert_eq!(app.settings, Settings::default());
+    }
+
+    #[test]
+    fn closed_settings_forget_unsaved_changes_and_stay_closed() {
+        let mut app = app();
+        assert!(app.handle(Event::Configure));
+        assert!(app.handle(from_settings(FromWindow::Reopen)));
+        assert!(app.handle(Event::WindowClosed(WindowKind::Settings)));
+        assert!(app.handle(from_settings(FromWindow::Draft(draft()))));
+        assert!(app.handle(Event::WindowClosed(WindowKind::Settings)));
+        assert!(app.host.open.is_empty(), "it was closed by the user");
+        assert!(app.handle(Event::Configure));
+        assert_eq!(opened_with(&app).settings, Settings::default());
+    }
+
+    #[test]
+    fn about_window_reopens_without_touching_the_settings_draft() {
+        let mut app = app();
+        assert!(app.handle(Event::Configure));
+        assert!(app.handle(from_settings(FromWindow::Draft(draft()))));
+        assert!(app.handle(Event::About));
+        assert!(app.handle(Event::Window(WindowKind::About, FromWindow::Reopen)));
+        assert!(app.handle(Event::WindowClosed(WindowKind::About)));
+        let theme = (WindowKind::About, ToWindow::Theme(Theme::System));
+        assert_eq!(app.host.sent.last(), Some(&theme));
+        assert!(app.host.open.contains(&WindowKind::About));
+        assert_eq!(app.draft, Some(draft()));
+    }
+
+    #[test]
+    fn reopening_settings_without_a_tray_does_not_quit() {
+        let mut app = app();
+        assert!(app.handle(Event::TrayMissing));
+        assert!(app.handle(from_settings(FromWindow::Reopen)));
+        assert!(app.handle(Event::WindowClosed(WindowKind::Settings)));
+        assert_eq!(app.host.open, [WindowKind::Settings]);
+        assert!(!app.handle(Event::WindowClosed(WindowKind::Settings)));
     }
 
     #[test]

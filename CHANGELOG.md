@@ -4,6 +4,8 @@
 
 - Windows open where they were closed, except on Wayland, which does not allow it.
 - The first window opens in the center of the main monitor, not of another one.
+- Choosing Configure or About while the window is open on another virtual desktop
+  brings it to the current one. Unsaved settings are kept.
 
 ## 0.1.0-preview.2
 

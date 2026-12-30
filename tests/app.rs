@@ -1,11 +1,15 @@
 //! Starts the real program. Ignored by default because it needs a desktop.
 
+#[cfg(target_os = "linux")]
+use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use grinkeeper::config::Theme;
+#[cfg(target_os = "linux")]
+use grinkeeper::ipc::FromWindow;
 use grinkeeper::ipc::{self, ToWindow};
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_grinkeeper");
@@ -45,7 +49,7 @@ fn open_about(home: &Path) -> Running {
     let child = program(home)
         .args(["--window", "about"])
         .stdin(Stdio::piped())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .spawn()
         .unwrap();
     let mut window = Running(child);
@@ -109,6 +113,65 @@ fn window_closes_with_its_pipe_and_reopens_in_the_same_place() {
         wait_for_end(&mut window);
         assert_eq!(read(), position, "the window has moved");
     }
+}
+
+/// Asks the only window of the program to close, like its X button does.
+#[cfg(target_os = "linux")]
+fn press_close(title: &str) {
+    use x11rb::connection::Connection;
+    use x11rb::protocol::xproto::{AtomEnum, ClientMessageEvent, ConnectionExt, EventMask};
+
+    let (connection, screen) = x11rb::connect(None).unwrap();
+    let atom = |name: &[u8]| {
+        let cookie = connection.intern_atom(false, name).unwrap();
+        cookie.reply().unwrap().atom
+    };
+    let root = connection.setup().roots[screen].root;
+    let windows = connection.query_tree(root).unwrap().reply().unwrap();
+    let window = windows.children.into_iter().find(|window| {
+        let name = AtomEnum::WM_NAME;
+        let cookie = connection.get_property(false, *window, name, AtomEnum::ANY, 0, 64);
+        cookie.unwrap().reply().unwrap().value == title.as_bytes()
+    });
+    let data = [atom(b"WM_DELETE_WINDOW"), 0, 0, 0, 0];
+    let event = ClientMessageEvent::new(32, window.unwrap(), atom(b"WM_PROTOCOLS"), data);
+    connection
+        .send_event(false, event.window, EventMask::NO_EVENT, event)
+        .unwrap()
+        .check()
+        .unwrap();
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "needs a desktop"]
+fn close_button_ends_the_window() {
+    if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+        return;
+    }
+    let home = tempfile::tempdir().unwrap();
+    let mut window = open_about(home.path());
+    press_close("About Grinkeeper");
+    wait_for_end(&mut window);
+    assert!(find(home.path(), "window-about.json").is_some());
+}
+
+/// Without a window manager, a window never gets the focus.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "needs a desktop"]
+fn window_without_focus_asks_to_be_reopened() {
+    if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+        return;
+    }
+    let home = tempfile::tempdir().unwrap();
+    let mut window = open_about(home.path());
+    ipc::write(window.0.stdin.as_mut().unwrap(), &ToWindow::Show).unwrap();
+    wait_for_end(&mut window);
+    let mut output = BufReader::new(window.0.stdout.take().unwrap());
+    let message = ipc::read::<FromWindow>(&mut output).unwrap();
+    assert_eq!(message, Some(FromWindow::Reopen));
+    assert!(find(home.path(), "window-about.json").is_some());
 }
 
 #[test]

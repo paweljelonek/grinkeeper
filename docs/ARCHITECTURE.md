@@ -49,6 +49,13 @@ so the position is kept even if the tray process quits first. A position outside
 every monitor is replaced by the center of the main one. Wayland does not let
 programs read or set positions, so there the desktop chooses.
 
+## Virtual desktops
+
+Few systems let a program bring its window to the current desktop, but a new
+window always opens there. So a window that is open without focus closes when the
+user asks for it, and the tray process opens it again. The settings window sends
+every edit as a draft, so unsaved changes survive.
+
 ## Tests
 
 - The engine runs against a fake clock and a fake backend, so tests never wait.
